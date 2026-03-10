@@ -1,30 +1,17 @@
 import React, { useState, useEffect } from 'react';
-import { 
-  Box, 
-  Typography, 
-  Button, 
-  Dialog, 
-  DialogTitle, 
-  DialogContent, 
-  DialogActions, 
-  TextField,
-  CircularProgress,
-  Snackbar,
-  Alert
-} from '@mui/material';
-import AddIcon from '@mui/icons-material/Add';
+import { Typography, Button, Table, Space, Modal, Form, Input, message, Popconfirm, Spin } from 'antd';
+import { PlusOutlined, EditOutlined, DeleteOutlined } from '@ant-design/icons';
 import axios from 'axios';
-import DataTable from '../components/DataTable';
+
+const { Title } = Typography;
 
 const Users = () => {
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(false);
-  const [page, setPage] = useState(0);
-  const [rowsPerPage, setRowsPerPage] = useState(5);
   const [openModal, setOpenModal] = useState(false);
-  const [currentUser, setCurrentUser] = useState({ email: '', username: '', phone: '' });
   const [isEditing, setIsEditing] = useState(false);
-  const [notification, setNotification] = useState({ open: false, message: '', severity: 'success' });
+  const [currentUser, setCurrentUser] = useState(null);
+  const [form] = Form.useForm();
 
   useEffect(() => {
     fetchUsers();
@@ -36,168 +23,128 @@ const Users = () => {
       const response = await axios.get('https://fakestoreapi.com/users');
       setUsers(response.data);
     } catch (error) {
-      showNotification('Failed to fetch users', 'error');
+      message.error('Failed to fetch users');
     } finally {
       setLoading(false);
     }
-  };
-
-  const showNotification = (message, severity) => {
-    setNotification({ open: true, message, severity });
-  };
-
-  const handleCloseNotification = () => {
-    setNotification({ ...notification, open: false });
-  };
-
-  const handleChangePage = (event, newPage) => {
-    setPage(newPage);
-  };
-
-  const handleChangeRowsPerPage = (event) => {
-    setRowsPerPage(parseInt(event.target.value, 10));
-    setPage(0);
   };
 
   const handleOpenModal = (user = null) => {
     if (user) {
       setIsEditing(true);
       setCurrentUser(user);
+      form.setFieldsValue({
+        username: user.username,
+        email: user.email,
+        phone: user.phone,
+      });
     } else {
       setIsEditing(false);
-      setCurrentUser({ email: '', username: '', phone: '' });
+      setCurrentUser(null);
+      form.resetFields();
     }
     setOpenModal(true);
   };
 
   const handleCloseModal = () => {
     setOpenModal(false);
-  };
-
-  const handleInputChange = (e) => {
-    const { name, value } = e.target;
-    setCurrentUser(prev => ({ ...prev, [name]: value }));
+    form.resetFields();
   };
 
   const handleSave = async () => {
     try {
+      const values = await form.validateFields();
       if (isEditing) {
-        await axios.put(`https://fakestoreapi.com/users/${currentUser.id}`, currentUser);
-        setUsers(users.map(u => (u.id === currentUser.id ? { ...u, ...currentUser } : u)));
-        showNotification('User updated successfully', 'success');
+        await axios.put(`https://fakestoreapi.com/users/${currentUser.id}`, values);
+        setUsers(users.map(u => (u.id === currentUser.id ? { ...u, ...values } : u)));
+        message.success('User updated successfully');
       } else {
-        const response = await axios.post('https://fakestoreapi.com/users', currentUser);
-        const newUser = { ...currentUser, id: response.data.id || Date.now() }; 
+        const response = await axios.post('https://fakestoreapi.com/users', values);
+        const newUser = { ...values, id: response.data.id || Date.now() };
         setUsers([newUser, ...users]);
-        showNotification('User added successfully', 'success');
+        message.success('User added successfully');
       }
       handleCloseModal();
     } catch (error) {
-      showNotification(`Failed to ${isEditing ? 'update' : 'add'} user`, 'error');
+      if (error.errorFields) return; 
+      message.error(`Failed to ${isEditing ? 'update' : 'add'} user`);
     }
   };
 
   const handleDelete = async (id) => {
-    if (window.confirm('Are you sure you want to delete this user?')) {
-      try {
-        await axios.delete(`https://fakestoreapi.com/users/${id}`);
-        setUsers(users.filter(u => u.id !== id));
-        showNotification('User deleted successfully', 'success');
-      } catch (error) {
-        showNotification('Failed to delete user', 'error');
-      }
+    try {
+      await axios.delete(`https://fakestoreapi.com/users/${id}`);
+      setUsers(users.filter(u => u.id !== id));
+      message.success('User deleted successfully');
+    } catch (error) {
+      message.error('Failed to delete user');
     }
   };
 
   const columns = [
-    { id: 'id', label: 'ID', minWidth: 50 },
-    { id: 'username', label: 'Username', minWidth: 100 },
-    { id: 'email', label: 'Email', minWidth: 150 },
-    { id: 'phone', label: 'Phone', minWidth: 120 },
+    { title: 'ID', dataIndex: 'id', key: 'id', width: 80 },
+    { title: 'Username', dataIndex: 'username', key: 'username' },
+    { title: 'Email', dataIndex: 'email', key: 'email' },
+    { title: 'Phone', dataIndex: 'phone', key: 'phone' },
+    {
+      title: 'Actions',
+      key: 'actions',
+      width: 150,
+      render: (_, record) => (
+        <Space>
+          <Button type="primary" ghost icon={<EditOutlined />} size="small" onClick={() => handleOpenModal(record)} />
+          <Popconfirm
+            title="Bạn có chắc muốn xóa người dùng này?"
+            onConfirm={() => handleDelete(record.id)}
+            okText="Xóa"
+            cancelText="Hủy"
+          >
+            <Button danger icon={<DeleteOutlined />} size="small" />
+          </Popconfirm>
+        </Space>
+      ),
+    },
   ];
 
-  const paginatedUsers = users.slice(page * rowsPerPage, page * rowsPerPage + rowsPerPage);
-
   return (
-    <Box>
-      <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 3 }}>
-        <Typography variant="h4">Users Management</Typography>
-        <Button 
-          variant="contained" 
-          startIcon={<AddIcon />}
-          onClick={() => handleOpenModal()}
-        >
+    <div>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+        <Title level={3} style={{ margin: 0 }}>Users Management</Title>
+        <Button type="primary" icon={<PlusOutlined />} onClick={() => handleOpenModal()}>
           Add User
         </Button>
-      </Box>
+      </div>
 
-      {loading ? (
-        <Box sx={{ display: 'flex', justifyContent: 'center', mt: 4 }}>
-          <CircularProgress />
-        </Box>
-      ) : (
-        <DataTable
-          columns={columns}
-          data={paginatedUsers}
-          page={page}
-          rowsPerPage={rowsPerPage}
-          onPageChange={handleChangePage}
-          onRowsPerPageChange={handleChangeRowsPerPage}
-          onEdit={handleOpenModal}
-          onDelete={handleDelete}
-          totalCount={users.length}
-        />
-      )}
+      <Table
+        columns={columns}
+        dataSource={users}
+        rowKey="id"
+        loading={loading}
+        pagination={{ pageSize: 5, showSizeChanger: true, pageSizeOptions: ['5', '10', '25'] }}
+        bordered
+      />
 
-      <Dialog open={openModal} onClose={handleCloseModal} fullWidth maxWidth="sm">
-        <DialogTitle>{isEditing ? 'Edit User' : 'Add New User'}</DialogTitle>
-        <DialogContent>
-          <TextField
-            autoFocus
-            margin="dense"
-            name="username"
-            label="Username"
-            type="text"
-            fullWidth
-            variant="outlined"
-            value={currentUser.username}
-            onChange={handleInputChange}
-            sx={{ mb: 2, mt: 1 }}
-          />
-          <TextField
-            margin="dense"
-            name="email"
-            label="Email Address"
-            type="email"
-            fullWidth
-            variant="outlined"
-            value={currentUser.email}
-            onChange={handleInputChange}
-            sx={{ mb: 2 }}
-          />
-          <TextField
-            margin="dense"
-            name="phone"
-            label="Phone Number"
-            type="text"
-            fullWidth
-            variant="outlined"
-            value={currentUser.phone}
-            onChange={handleInputChange}
-          />
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={handleCloseModal}>Cancel</Button>
-          <Button onClick={handleSave} variant="contained">Save</Button>
-        </DialogActions>
-      </Dialog>
-
-      <Snackbar open={notification.open} autoHideDuration={6000} onClose={handleCloseNotification}>
-        <Alert onClose={handleCloseNotification} severity={notification.severity} sx={{ width: '100%' }}>
-          {notification.message}
-        </Alert>
-      </Snackbar>
-    </Box>
+      <Modal
+        title={isEditing ? 'Edit User' : 'Add New User'}
+        open={openModal}
+        onOk={handleSave}
+        onCancel={handleCloseModal}
+        okText="Save"
+        cancelText="Cancel"
+      >
+        <Form form={form} layout="vertical" style={{ marginTop: 16 }}>
+          <Form.Item name="username" label="Username" rules={[{ required: true, message: 'Vui lòng nhập username!' }]}>
+            <Input placeholder="Nhập username" />
+          </Form.Item>
+          <Form.Item name="email" label="Email" rules={[{ required: true, message: 'Vui lòng nhập email!' }, { type: 'email', message: 'Email không hợp lệ!' }]}>
+            <Input placeholder="Nhập email" />
+          </Form.Item>
+          <Form.Item name="phone" label="Phone" rules={[{ required: true, message: 'Vui lòng nhập số điện thoại!' }]}>
+            <Input placeholder="Nhập số điện thoại" />
+          </Form.Item>
+        </Form>
+      </Modal>
+    </div>
   );
 };
 

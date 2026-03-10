@@ -1,14 +1,10 @@
 import React, { useEffect, useState } from 'react';
-import { 
-  Typography, 
-  Grid, 
-  Paper, 
-  Box, 
-  CircularProgress 
-} from '@mui/material';
-import PeopleIcon from '@mui/icons-material/People';
-import ShoppingCartIcon from '@mui/icons-material/ShoppingCart';
+import { Typography, Card, Row, Col, Spin, Alert, Statistic } from 'antd';
+import { UserOutlined, ShoppingOutlined } from '@ant-design/icons';
+import axiosClient from '../api/axiosClient';
 import axios from 'axios';
+
+const { Title } = Typography;
 
 const Dashboard = () => {
   const [stats, setStats] = useState({ users: 0, products: 0 });
@@ -23,7 +19,7 @@ const Dashboard = () => {
           axios.get('https://fakestoreapi.com/users'),
           axios.get('https://fakestoreapi.com/products')
         ]);
-        
+
         setStats({
           users: usersRes.data.length,
           products: productsRes.data.length
@@ -41,66 +37,42 @@ const Dashboard = () => {
 
   if (loading) {
     return (
-      <Box sx={{ display: 'flex', justifyContent: 'center', mt: 4 }}>
-        <CircularProgress />
-      </Box>
+      <div style={{ display: 'flex', justifyContent: 'center', marginTop: 80 }}>
+        <Spin size="large" tip="Đang tải dữ liệu..." />
+      </div>
     );
   }
 
   if (error) {
-    return (
-      <Typography color="error" variant="h6">
-        {error}
-      </Typography>
-    );
+    return <Alert message="Lỗi" description={error} type="error" showIcon />;
   }
 
   return (
-    <Box>
-      <Typography variant="h4" gutterBottom>
-        Dashboard Overview
-      </Typography>
-      <Grid container spacing={3} sx={{ mt: 1 }}>
-        <Grid item xs={12} sm={6} md={4}>
-          <Paper 
-            elevation={3} 
-            sx={{ 
-              p: 3, 
-              display: 'flex', 
-              alignItems: 'center', 
-              justifyContent: 'space-between',
-              bgcolor: 'primary.light',
-              color: 'primary.contrastText'
-            }}
-          >
-            <Box>
-              <Typography variant="h6">Total Users</Typography>
-              <Typography variant="h3">{stats.users}</Typography>
-            </Box>
-            <PeopleIcon sx={{ fontSize: 60, opacity: 0.7 }} />
-          </Paper>
-        </Grid>
-        <Grid item xs={12} sm={6} md={4}>
-          <Paper 
-            elevation={3} 
-            sx={{ 
-              p: 3, 
-              display: 'flex', 
-              alignItems: 'center', 
-              justifyContent: 'space-between',
-              bgcolor: 'secondary.light',
-              color: 'secondary.contrastText'
-            }}
-          >
-            <Box>
-              <Typography variant="h6">Total Products</Typography>
-              <Typography variant="h3">{stats.products}</Typography>
-            </Box>
-            <ShoppingCartIcon sx={{ fontSize: 60, opacity: 0.7 }} />
-          </Paper>
-        </Grid>
-      </Grid>
-    </Box>
+    <div>
+      <Title level={3}>Dashboard Overview</Title>
+      <Row gutter={[24, 24]} style={{ marginTop: 24 }}>
+        <Col xs={24} sm={12} md={8}>
+          <Card hoverable style={{ borderRadius: 8, background: 'linear-gradient(135deg, #1890ff, #096dd9)', color: '#fff' }}>
+            <Statistic
+              title={<span style={{ color: 'rgba(255,255,255,0.85)' }}>Total Users</span>}
+              value={stats.users}
+              prefix={<UserOutlined />}
+              valueStyle={{ color: '#fff', fontSize: 36 }}
+            />
+          </Card>
+        </Col>
+        <Col xs={24} sm={12} md={8}>
+          <Card hoverable style={{ borderRadius: 8, background: 'linear-gradient(135deg, #52c41a, #389e0d)', color: '#fff' }}>
+            <Statistic
+              title={<span style={{ color: 'rgba(255,255,255,0.85)' }}>Total Products</span>}
+              value={stats.products}
+              prefix={<ShoppingOutlined />}
+              valueStyle={{ color: '#fff', fontSize: 36 }}
+            />
+          </Card>
+        </Col>
+      </Row>
+    </div>
   );
 };
 

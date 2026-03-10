@@ -1,30 +1,17 @@
 import React, { useState, useEffect } from 'react';
-import { 
-  Box, 
-  Typography, 
-  Button, 
-  Dialog, 
-  DialogTitle, 
-  DialogContent, 
-  DialogActions, 
-  TextField,
-  CircularProgress,
-  Snackbar,
-  Alert
-} from '@mui/material';
-import AddIcon from '@mui/icons-material/Add';
+import { Typography, Button, Table, Space, Modal, Form, Input, InputNumber, Tag, message, Popconfirm } from 'antd';
+import { PlusOutlined, EditOutlined, DeleteOutlined } from '@ant-design/icons';
 import axios from 'axios';
-import DataTable from '../components/DataTable';
+
+const { Title } = Typography;
 
 const Products = () => {
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(false);
-  const [page, setPage] = useState(0);
-  const [rowsPerPage, setRowsPerPage] = useState(5);
   const [openModal, setOpenModal] = useState(false);
-  const [currentProduct, setCurrentProduct] = useState({ title: '', price: '', category: '' });
   const [isEditing, setIsEditing] = useState(false);
-  const [notification, setNotification] = useState({ open: false, message: '', severity: 'success' });
+  const [currentProduct, setCurrentProduct] = useState(null);
+  const [form] = Form.useForm();
 
   useEffect(() => {
     fetchProducts();
@@ -36,175 +23,141 @@ const Products = () => {
       const response = await axios.get('https://fakestoreapi.com/products');
       setProducts(response.data);
     } catch (error) {
-      showNotification('Failed to fetch products', 'error');
+      message.error('Failed to fetch products');
     } finally {
       setLoading(false);
     }
-  };
-
-  const showNotification = (message, severity) => {
-    setNotification({ open: true, message, severity });
-  };
-
-  const handleCloseNotification = () => {
-    setNotification({ ...notification, open: false });
-  };
-
-  const handleChangePage = (event, newPage) => {
-    setPage(newPage);
-  };
-
-  const handleChangeRowsPerPage = (event) => {
-    setRowsPerPage(parseInt(event.target.value, 10));
-    setPage(0);
   };
 
   const handleOpenModal = (product = null) => {
     if (product) {
       setIsEditing(true);
       setCurrentProduct(product);
+      form.setFieldsValue({
+        title: product.title,
+        price: product.price,
+        category: product.category,
+      });
     } else {
       setIsEditing(false);
-      setCurrentProduct({ title: '', price: '', category: '' });
+      setCurrentProduct(null);
+      form.resetFields();
     }
     setOpenModal(true);
   };
 
   const handleCloseModal = () => {
     setOpenModal(false);
-  };
-
-  const handleInputChange = (e) => {
-    const { name, value } = e.target;
-    setCurrentProduct(prev => ({ ...prev, [name]: value }));
+    form.resetFields();
   };
 
   const handleSave = async () => {
     try {
+      const values = await form.validateFields();
       if (isEditing) {
-        // Simulate PUT
-        await axios.put(`https://fakestoreapi.com/products/${currentProduct.id}`, currentProduct);
-        setProducts(products.map(p => (p.id === currentProduct.id ? { ...p, ...currentProduct } : p)));
-        showNotification('Product updated successfully', 'success');
+        await axios.put(`https://fakestoreapi.com/products/${currentProduct.id}`, values);
+        setProducts(products.map(p => (p.id === currentProduct.id ? { ...p, ...values } : p)));
+        message.success('Product updated successfully');
       } else {
-        // Simulate POST
-        const response = await axios.post('https://fakestoreapi.com/products', currentProduct);
-        const newProduct = { ...currentProduct, id: response.data.id || Date.now() }; 
+        const response = await axios.post('https://fakestoreapi.com/products', values);
+        const newProduct = { ...values, id: response.data.id || Date.now() };
         setProducts([newProduct, ...products]);
-        showNotification('Product added successfully', 'success');
+        message.success('Product added successfully');
       }
       handleCloseModal();
     } catch (error) {
-      showNotification(`Failed to ${isEditing ? 'update' : 'add'} product`, 'error');
+      if (error.errorFields) return; // form validation error
+      message.error(`Failed to ${isEditing ? 'update' : 'add'} product`);
     }
   };
 
   const handleDelete = async (id) => {
-    if (window.confirm('Are you sure you want to delete this product?')) {
-      try {
-        await axios.delete(`https://fakestoreapi.com/products/${id}`);
-        setProducts(products.filter(p => p.id !== id));
-        showNotification('Product deleted successfully', 'success');
-      } catch (error) {
-        showNotification('Failed to delete product', 'error');
-      }
+    try {
+      await axios.delete(`https://fakestoreapi.com/products/${id}`);
+      setProducts(products.filter(p => p.id !== id));
+      message.success('Product deleted successfully');
+    } catch (error) {
+      message.error('Failed to delete product');
     }
   };
 
   const columns = [
-    { id: 'id', label: 'ID', minWidth: 50 },
-    { id: 'title', label: 'Title', minWidth: 170 },
-    { 
-      id: 'price', 
-      label: 'Price', 
-      minWidth: 100,
-      format: (value) => `$${Number(value).toFixed(2)}`
+    { title: 'ID', dataIndex: 'id', key: 'id', width: 80 },
+    { title: 'Title', dataIndex: 'title', key: 'title', ellipsis: true },
+    {
+      title: 'Price',
+      dataIndex: 'price',
+      key: 'price',
+      width: 120,
+      render: (value) => <span style={{ fontWeight: 600, color: '#52c41a' }}>${Number(value).toFixed(2)}</span>,
+      sorter: (a, b) => a.price - b.price,
     },
-    { id: 'category', label: 'Category', minWidth: 130 },
+    {
+      title: 'Category',
+      dataIndex: 'category',
+      key: 'category',
+      width: 160,
+      render: (value) => <Tag color="blue">{value}</Tag>,
+    },
+    {
+      title: 'Actions',
+      key: 'actions',
+      width: 150,
+      render: (_, record) => (
+        <Space>
+          <Button type="primary" ghost icon={<EditOutlined />} size="small" onClick={() => handleOpenModal(record)} />
+          <Popconfirm
+            title="Bạn có chắc muốn xóa sản phẩm này?"
+            onConfirm={() => handleDelete(record.id)}
+            okText="Xóa"
+            cancelText="Hủy"
+          >
+            <Button danger icon={<DeleteOutlined />} size="small" />
+          </Popconfirm>
+        </Space>
+      ),
+    },
   ];
 
-  const paginatedProducts = products.slice(page * rowsPerPage, page * rowsPerPage + rowsPerPage);
-
   return (
-    <Box>
-      <Box sx={{ display: 'flex', justifyContent: 'space-between', mb: 3 }}>
-        <Typography variant="h4">Products Management</Typography>
-        <Button 
-          variant="contained" 
-          startIcon={<AddIcon />}
-          onClick={() => handleOpenModal()}
-        >
+    <div>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+        <Title level={3} style={{ margin: 0 }}>Products Management</Title>
+        <Button type="primary" icon={<PlusOutlined />} onClick={() => handleOpenModal()}>
           Add Product
         </Button>
-      </Box>
+      </div>
 
-      {loading ? (
-        <Box sx={{ display: 'flex', justifyContent: 'center', mt: 4 }}>
-          <CircularProgress />
-        </Box>
-      ) : (
-        <DataTable
-          columns={columns}
-          data={paginatedProducts}
-          page={page}
-          rowsPerPage={rowsPerPage}
-          onPageChange={handleChangePage}
-          onRowsPerPageChange={handleChangeRowsPerPage}
-          onEdit={handleOpenModal}
-          onDelete={handleDelete}
-          totalCount={products.length}
-        />
-      )}
+      <Table
+        columns={columns}
+        dataSource={products}
+        rowKey="id"
+        loading={loading}
+        pagination={{ pageSize: 5, showSizeChanger: true, pageSizeOptions: ['5', '10', '25'] }}
+        bordered
+      />
 
-      <Dialog open={openModal} onClose={handleCloseModal} fullWidth maxWidth="sm">
-        <DialogTitle>{isEditing ? 'Edit Product' : 'Add New Product'}</DialogTitle>
-        <DialogContent>
-          <TextField
-            autoFocus
-            margin="dense"
-            name="title"
-            label="Product Title"
-            type="text"
-            fullWidth
-            variant="outlined"
-            value={currentProduct.title}
-            onChange={handleInputChange}
-            sx={{ mb: 2, mt: 1 }}
-          />
-          <TextField
-            margin="dense"
-            name="price"
-            label="Price"
-            type="number"
-            fullWidth
-            variant="outlined"
-            value={currentProduct.price}
-            onChange={handleInputChange}
-            sx={{ mb: 2 }}
-          />
-          <TextField
-            margin="dense"
-            name="category"
-            label="Category"
-            type="text"
-            fullWidth
-            variant="outlined"
-            value={currentProduct.category}
-            onChange={handleInputChange}
-          />
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={handleCloseModal}>Cancel</Button>
-          <Button onClick={handleSave} variant="contained">Save</Button>
-        </DialogActions>
-      </Dialog>
-
-      <Snackbar open={notification.open} autoHideDuration={6000} onClose={handleCloseNotification}>
-        <Alert onClose={handleCloseNotification} severity={notification.severity} sx={{ width: '100%' }}>
-          {notification.message}
-        </Alert>
-      </Snackbar>
-    </Box>
+      <Modal
+        title={isEditing ? 'Edit Product' : 'Add New Product'}
+        open={openModal}
+        onOk={handleSave}
+        onCancel={handleCloseModal}
+        okText="Save"
+        cancelText="Cancel"
+      >
+        <Form form={form} layout="vertical" style={{ marginTop: 16 }}>
+          <Form.Item name="title" label="Product Title" rules={[{ required: true, message: 'Vui lòng nhập tên sản phẩm!' }]}>
+            <Input placeholder="Nhập tên sản phẩm" />
+          </Form.Item>
+          <Form.Item name="price" label="Price" rules={[{ required: true, message: 'Vui lòng nhập giá!' }]}>
+            <InputNumber style={{ width: '100%' }} min={0} step={0.01} placeholder="Nhập giá" />
+          </Form.Item>
+          <Form.Item name="category" label="Category" rules={[{ required: true, message: 'Vui lòng nhập danh mục!' }]}>
+            <Input placeholder="Nhập danh mục" />
+          </Form.Item>
+        </Form>
+      </Modal>
+    </div>
   );
 };
 
